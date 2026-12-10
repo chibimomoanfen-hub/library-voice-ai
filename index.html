@@ -98,7 +98,7 @@
             }
         }
 
-        async function ensureClassifier(lang) {
+        async function ensureClassifier(lang, {showSingleLoading = true} = {}) {
             const config = MODEL_CONFIGS[lang];
             if (!config) throw new Error(`不支援的語言代碼：${lang}`);
 
@@ -112,7 +112,7 @@
 
             const loadPromise = (async () => {
                 setStatus(`正在準備${config.name}；首次使用需下載模型檔案。`, 'loading');
-                showLoading(
+                if (showSingleLoading) showLoading(
                     `正在準備${config.name}`,
                     '首次使用需從 Hugging Face 下載模型檔案，之後會使用瀏覽器快取；推論全程在本機執行。'
                 );
@@ -260,7 +260,7 @@
         async function runBatch(texts,classify,progress){const rows=[];for(const text of texts){try{const r=await classify(text);if(!['positive','negative'].includes(r.label)||!Number.isFinite(r.score)||r.score<0||r.score>1)throw Error('模型回傳格式異常');rows.push({text,...r})}catch(e){rows.push({text,label:'error',error:String(e.message||e)})}progress(rows.length,texts.length)}return rows}
         const byId = id => document.getElementById(id);
         async function batchClassify(text){
-            const lang=detectLanguage(text), config=MODEL_CONFIGS[lang], classifier=await ensureClassifier(lang);
+            const lang=detectLanguage(text), config=MODEL_CONFIGS[lang], classifier=await ensureClassifier(lang, {showSingleLoading: false});
             const count=classifier.tokenizer?.encode?.(text)?.length;
             const result=(await classifier(text,{truncation:true,max_length:config.maxLength}))?.[0];
             if(!result)throw Error('模型未回傳結果');
@@ -277,7 +277,7 @@
             byId('b-empty').hidden=rows.length>0;byId('b-table-wrap').hidden=!rows.length;
         }
         async function analyzeBatch(){
-            if(isAnalyzing)return;
+            if(isAnalyzing){byId('b-status').textContent='目前正在進行單筆分析，請在完成後再開始批次分析。';return;}
             const texts=parseBatch(byId('b-input').value);
             if(!texts.length||texts.length>30||texts.some(t=>t.length>2000)){byId('b-status').textContent='請輸入 1 至 30 筆，每行一筆，每筆最多 2,000 字元。';return}
             isAnalyzing=true;
@@ -287,7 +287,7 @@
             byId('b-status').textContent='正在準備模型，首次下載可能較久。';
             try{const rows=await runBatch(texts,batchClassify,(n,total)=>{byId('b-progress').value=n;byId('b-status').textContent='已處理 '+n+' / '+total+' 筆'});renderBatch(rows);const s=summarize(rows);byId('b-status').textContent='處理完成：成功 '+s.valid+' 筆，失敗 '+s.failed+' 筆。請搭配人工判讀。'}
             catch(e){byId('b-status').textContent='處理中斷：'+e.message}
-            finally{isAnalyzing=false;controls.forEach((c,i)=>c.disabled=prior[i]);clearResult()}
+            finally{isAnalyzing=false;controls.forEach((c,i)=>c.disabled=prior[i]);const ready=classifierCache.size>0;setStatus(ready?'模型已準備完成，可繼續分析。':'模型尚未準備完成，請確認網路後再試。',ready?'success':'idle')}
         }
         byId('b-run').addEventListener('click',analyzeBatch);
         byId('b-example').addEventListener('click',()=>{byId('b-input').value=['館員親切協助，很快找到所需資料。','自習區太吵，空調又冷。','The library databases are easy to access and useful.','The study area is noisy and the Wi-Fi is unreliable.'].join('\n');byId('b-input').focus()});
