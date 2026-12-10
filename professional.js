@@ -28,7 +28,7 @@ const model=()=>window.libraryVoiceModel;
 let rows=[], imported=null, busy=false, speech=null;
 const names={positive:'正面',negative:'負面',neutral:'中立（人工）',mixed:'混合（人工）',error:'未完成'};
 function node(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
-function switchMode(mode){if(speech)speech.stop();if(mode!=='reader'&&typeof stopMicTest==='function'&&document.getElementById('mic-check')&&!document.getElementById('mic-check').hidden)stopMicTest();for(const [id,key] of [['home-panel','home'],['single-panel','reader'],['pro-panel','staff']])$(id).hidden=mode!==key;for(const key of ['home','reader','staff']){if(mode===key)$(key+'-tab').setAttribute('aria-current','page');else $(key+'-tab').removeAttribute('aria-current')}window.scrollTo(0,0)}
+function switchMode(mode){if(speech)stopVoiceSession?.();if(mode!=='reader'&&typeof stopMicTest==='function'&&document.getElementById('mic-check')&&!document.getElementById('mic-check').hidden)stopMicTest();for(const [id,key] of [['home-panel','home'],['single-panel','reader'],['pro-panel','staff']])$(id).hidden=mode!==key;for(const key of ['home','reader','staff']){if(mode===key)$(key+'-tab').setAttribute('aria-current','page');else $(key+'-tab').removeAttribute('aria-current')}window.scrollTo(0,0)}
 $('home-tab').onclick=()=>switchMode('home');$('reader-tab').onclick=$('enter-reader').onclick=()=>switchMode('reader');$('staff-tab').onclick=$('enter-staff').onclick=()=>switchMode('staff');$('brand').onclick=e=>{e.preventDefault();switchMode('home')};switchMode('home');
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
 let micTest=null;
@@ -38,8 +38,30 @@ function micStatus(t){$('mic-status').textContent=t}
 function stopMicTest(){const s=micTest;if(!s)return;micTest=null;cancelAnimationFrame(s.frame);clearTimeout(s.timeout);s.stream?.getTracks().forEach(t=>t.stop());s.context?.close().catch(()=>{});$('mic-test').textContent='測試麥克風';$('voice-start').disabled=!Speech||busy}
 $('mic-test').onclick=async()=>{if(speech||busy)return;if(micTest){stopMicTest();micStatus('已停止收音測試。');return}$('mic-check').hidden=false;$('mic-level').value=0;if(!navigator.mediaDevices?.getUserMedia){micStatus('瀏覽器不支援麥克風測試，請使用 HTTPS 網頁及支援的瀏覽器。');return}const s={};micTest=s;$('mic-test').textContent='停止測試';$('voice-start').disabled=true;micStatus('請允許麥克風權限。');try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});if(micTest!==s){stream.getTracks().forEach(t=>t.stop());return}s.stream=stream;const C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('此瀏覽器不支援音量檢查');s.context=new C();await s.context.resume();if(micTest!==s)return;const analyser=s.context.createAnalyser();analyser.fftSize=1024;s.context.createMediaStreamSource(stream).connect(analyser);const data=new Float32Array(analyser.fftSize);let peak=0;micStatus('請說幾句話，觀察音量是否變動。測試不錄音、不上傳。');function frame(){if(micTest!==s)return;analyser.getFloatTimeDomainData(data);const rms=Math.sqrt(data.reduce((sum,x)=>sum+x*x,0)/data.length);peak=Math.max(peak,rms);$('mic-level').value=Math.min(100,Math.round(rms*300));s.frame=requestAnimationFrame(frame)}frame();s.timeout=setTimeout(()=>{if(micTest!==s)return;stopMicTest();micStatus(peak>.015?'有偵測到聲音。請按開始語音再測試辨識。':'收音很小或未偵測到聲音，請檢查麥克風裝置、靜音及音量設定。')},6000)}catch(e){if(micTest!==s)return;stopMicTest();micStatus(e.name==='NotAllowedError'?'麥克風權限未允許。':e.name==='NotFoundError'?'找不到麥克風裝置。':'無法測試麥克風：'+e.message)}};
 if(!Speech){$('voice-start').disabled=true;voiceStatus('此瀏覽器不支援語音辨識，請直接輸入文字。')}
-$('voice-start').onclick=()=>{if(!Speech||speech||micTest||busy||model()?.busy())return;const input=$('text-input'),rec=new Speech();speech=rec;rec.lang=$('voice-lang').value;rec.continuous=true;rec.interimResults=true;const initial=input.value;let final='',failed=false,gotText=false,stopping=false,timer;const finish=()=>{if(speech!==rec)return;clearTimeout(timer);speech=null;input.readOnly=false;$('voice-start').disabled=false;$('voice-stop').disabled=true;$('voice-lang').disabled=false;$('mic-test').disabled=false;$('predict-btn').disabled=false;if(!failed)voiceStatus(gotText?'辨識完成，可修改文字後確認意見。':'尚未取得文字。請先測試麥克風，再試一次。')};$('voice-start').disabled=true;$('voice-stop').disabled=false;$('voice-lang').disabled=true;$('mic-test').disabled=true;$('predict-btn').disabled=true;input.readOnly=true;voiceStatus('正在啟動語音辨識，請等候提示。');rec.onstart=()=>voiceStatus('可以開始說話；說完請按停止。');rec.onaudiostart=()=>voiceStatus('麥克風已開始收音，請說話。');rec.onspeechstart=()=>voiceStatus('偵測到語音，正在辨識…');rec.onresult=e=>{let interim='';final='';for(let i=0;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)final+=t+' ';else interim+=t+' '}gotText=!!(final+interim).trim();input.value=[initial,(final+interim).trim()].filter(Boolean).join(' ');readerChanged();if(gotText)voiceStatus('正在辨識，說完可按停止。');if(input.value.length>=2000&&!stopping){stopping=true;rec.stop()}};rec.onerror=e=>{failed=true;voiceStatus(voiceErrors[e.error]||'語音辨識暫時無法使用，請再試一次或使用文字輸入。')};rec.onend=finish;try{rec.start();timer=setTimeout(()=>{if(speech===rec){stopping=true;rec.stop()}},90000)}catch(e){failed=true;voiceStatus('無法開始辨識，請使用文字輸入。');finish()}};
-$('voice-stop').onclick=()=>speech?.stop();
+
+let stopVoiceSession=null;
+$('voice-start').onclick=()=>{
+ if(!Speech||speech||micTest||busy||model()?.busy())return;
+ const input=$('text-input'),rec=new Speech();speech=rec;
+ rec.lang=$('voice-lang').value;rec.continuous=false;rec.interimResults=true;
+ const initial=input.value;let gotText=false,failed=false,stopping=false,hardTimer,idleTimer,stopTimer;
+ const active=()=>speech===rec;
+ const finish=()=>{if(!active())return;clearTimeout(hardTimer);clearTimeout(idleTimer);clearTimeout(stopTimer);speech=null;stopVoiceSession=null;input.readOnly=false;$('voice-start').disabled=false;$('voice-stop').disabled=true;$('voice-lang').disabled=false;$('mic-test').disabled=false;$('predict-btn').disabled=false;if(!failed)voiceStatus(gotText?'辨識完成，可直接修改文字或確認意見。':'未取得文字，可重新開始語音或直接打字。')};
+ const stop=()=>{if(!active()||stopping)return;stopping=true;clearTimeout(idleTimer);voiceStatus('正在結束辨識…');stopTimer=setTimeout(()=>{if(!active())return;try{rec.abort()}catch(e){}finish()},1200);try{rec.stop()}catch(e){try{rec.abort()}catch(err){}finish()}};
+ stopVoiceSession=stop;
+ const idle=()=>{clearTimeout(idleTimer);idleTimer=setTimeout(stop,gotText?2500:12000)};
+ $('voice-start').disabled=true;$('voice-stop').disabled=false;$('voice-lang').disabled=true;$('mic-test').disabled=true;$('predict-btn').disabled=true;input.readOnly=true;
+ voiceStatus('正在啟動語音辨識，請等候提示。');
+ rec.onstart=()=>{if(!active()||stopping)return;voiceStatus('可以開始說話；說完會自動結束。');idle()};
+ rec.onaudiostart=()=>{if(active()&&!stopping)voiceStatus('麥克風已開始收音，請說話。')};
+ rec.onspeechstart=()=>{if(active()&&!stopping){voiceStatus('偵測到語音，正在辨識…');idle()}};
+ rec.onresult=e=>{if(!active())return;let words=[];let allFinal=e.results.length>0;for(let i=0;i<e.results.length;i++){words.push(e.results[i][0].transcript);if(!e.results[i].isFinal)allFinal=false}const text=words.join(rec.lang==='zh-TW'?'':' ').trim();if(text){gotText=true;input.value=[initial,text].filter(Boolean).join(initial&&rec.lang==='zh-TW'?'':' ');readerChanged()}if(!stopping){voiceStatus('已辨識文字，稍候將自動結束。');if(allFinal||input.value.length>=2000)stop();else idle()}};
+ rec.onspeechend=()=>{if(active()&&!stopping){clearTimeout(idleTimer);idleTimer=setTimeout(stop,1500)}};
+ rec.onerror=e=>{if(!active())return;if(!(stopping&&e.error==='aborted')){failed=true;voiceStatus(gotText?'辨識已中斷，已保留取得的文字，可繼續編輯。':voiceErrors[e.error]||'辨識失敗，請重試或使用文字輸入。')}try{rec.abort()}catch(err){}finish()};
+ rec.onend=finish;
+ hardTimer=setTimeout(stop,30000);try{rec.start()}catch(e){failed=true;voiceStatus('無法開始辨識，請使用文字輸入。');finish()}
+};
+$('voice-stop').onclick=()=>stopVoiceSession?.();
 const readerInput=$('text-input');let confirmed='';
 function readerChanged(){readerInput.value=readerInput.value.slice(0,2000);$('reader-count').textContent=readerInput.value.length+' / 2000 字';$('reader-confirm').hidden=true;confirmed='';$('reader-message').textContent=''}
 readerInput.addEventListener('input',readerChanged);
