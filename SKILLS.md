@@ -28,3 +28,6 @@ Nine pure logic checks passed (taxonomy, multiple labels, quoted CSV, missing da
 
 ## Final analysis quality refinement
 - Original binary model labels and confidence retained; separate four-way domain-rule suggestions with reasons and disagreement flags. Suggestions never overwrite statistics without human confirmation. Expanded bilingual intent vocabulary. Quick sentiment review preserves other labels; reset restores automatic snapshots for new results (legacy records use current rules). CSV/XLSX includes original, suggested, reviewed and effective sentiment. Ten synthetic cases plus targeted edge checks validate rule behavior, not model accuracy or independent generalization.
+
+## Report synchronization
+- Analytics and report tab share one aggregation function based on the filtered effective sentiment and review state. Report tab includes expandable statistical tables and improvement summary. Excel exports eight worksheets (detail first to retain existing import compatibility), numeric counts and percentage formatting; CSV remains detail-only. No embedded Excel charts, paid dependencies or model changes.
