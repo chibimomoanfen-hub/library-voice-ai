@@ -17,3 +17,8 @@ Web Speech API is additional browser technology, not a third Skill. Original Tra
 
 ## Verification
 Nine pure logic checks passed (taxonomy, multiple labels, quoted CSV, missing date, invalid date, valid month, multi-intent, human override, spreadsheet formula escaping). JavaScript syntax checks passed. Browser speech, actual model inference after rebuild, XLSX and responsive rendering require live acceptance testing. No production merge.
+
+## Final classroom workflow
+- Reader submissions now persist in localStorage under a versioned key; the librarian inbox reads submissions within the same origin and browser profile. No server, login, cross-device synchronization or paid service. Use synthetic feedback only.
+- Inbox supports single analysis, pending batch, explicit reanalysis of all, persisted results/review, and confirmed clearing. External CSV/XLSX remains available.
+- Frontend Design: task-oriented reader confirmation and inbox workflow. Data Visualization: existing sentiment, service and intent dashboards preserved. Browser acceptance test remains required.
