@@ -22,3 +22,6 @@ Nine pure logic checks passed (taxonomy, multiple labels, quoted CSV, missing da
 - Reader submissions now persist in localStorage under a versioned key; the librarian inbox reads submissions within the same origin and browser profile. No server, login, cross-device synchronization or paid service. Use synthetic feedback only.
 - Inbox supports single analysis, pending batch, explicit reanalysis of all, persisted results/review, and confirmed clearing. External CSV/XLSX remains available.
 - Frontend Design: task-oriented reader confirmation and inbox workflow. Data Visualization: existing sentiment, service and intent dashboards preserved. Browser acceptance test remains required.
+
+## Simplified librarian workspace
+- Three tabs: opinion management, analytics, and reports. The existing reader, speech, model, local inbox and storage key remain unchanged. Single/all analysis scope is displayed explicitly; selected labels are shown by default, with draft editing and confirm/cancel review, and advanced filters are collapsed. Existing charts and CSV/XLSX retained. No new dependencies or authentication.
