@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Library Voice｜圖書館 AI 讀者心聲分析室</title>
+    <title>Library Voice 2.0｜圖書館 AI 讀者心聲分析室</title>
 
     <!-- 引入 Transformers.js 用於瀏覽器端本地模型推論 -->
     <script type="module">
@@ -254,10 +254,51 @@
             );
         }
 
+
+        function parseBatch(raw){return raw.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)}
+        function summarize(rows){const pos=rows.filter(r=>r.label==='positive').length,neg=rows.filter(r=>r.label==='negative').length,valid=pos+neg;return{pos,neg,valid,failed:rows.length-valid,p:valid?pos/valid*100:0}}
+        async function runBatch(texts,classify,progress){const rows=[];for(const text of texts){try{const r=await classify(text);if(!['positive','negative'].includes(r.label)||!Number.isFinite(r.score)||r.score<0||r.score>1)throw Error('模型回傳格式異常');rows.push({text,...r})}catch(e){rows.push({text,label:'error',error:String(e.message||e)})}progress(rows.length,texts.length)}return rows}
+        const byId = id => document.getElementById(id);
+        async function batchClassify(text){
+            const lang=detectLanguage(text), config=MODEL_CONFIGS[lang], classifier=await ensureClassifier(lang);
+            const count=classifier.tokenizer?.encode?.(text)?.length;
+            const result=(await classifier(text,{truncation:true,max_length:config.maxLength}))?.[0];
+            if(!result)throw Error('模型未回傳結果');
+            return {lang,label:normalizeLabel(result.label),score:result.score,truncated:Number.isFinite(count)&&count>config.maxLength};
+        }
+        function renderBatch(rows){
+            const s=summarize(rows), p=s.p.toFixed(1);
+            for(const [id,v] of Object.entries({'b-total':rows.length,'b-valid':s.valid,'b-pos':s.pos,'b-neg':s.neg,'b-fail':s.failed,'b-ratio':s.valid?p+'%':'—','b-pos-label':s.pos+' 筆（'+(s.valid?p+'%':'—')+'）','b-neg-label':s.neg+' 筆（'+(s.valid?(100-s.p).toFixed(1)+'%':'—')+'）'}))byId(id).textContent=v;
+            byId('b-donut').style.background=s.valid?'conic-gradient(var(--b-pos) 0% '+p+'%, var(--b-neg) '+p+'% 100%)':'var(--line)';
+            byId('b-donut').setAttribute('aria-label',s.valid?'正面 '+s.pos+' 筆，負面 '+s.neg+' 筆':'尚無成功分析資料');
+            byId('b-date').textContent=rows.length?'分析日期：'+new Intl.DateTimeFormat('zh-TW',{dateStyle:'medium'}).format(new Date()):'';
+            const body=byId('b-body');body.replaceChildren();
+            rows.forEach((r,i)=>{const tr=document.createElement('tr');[i+1,r.text,r.lang==='zh'?'中文':r.lang==='en'?'英文':'—',r.label==='positive'?'正面':r.label==='negative'?'負面':'未完成',r.label==='error'?'—':(r.score*100).toFixed(2)+'%',r.error||(r.truncated?'文字已截斷，請人工檢視':'—')].forEach((v,j)=>{const td=document.createElement('td');td.textContent=v;if(j===3)td.className='b-label-'+r.label;tr.append(td)});body.append(tr)});
+            byId('b-empty').hidden=rows.length>0;byId('b-table-wrap').hidden=!rows.length;
+        }
+        async function analyzeBatch(){
+            if(isAnalyzing)return;
+            const texts=parseBatch(byId('b-input').value);
+            if(!texts.length||texts.length>30||texts.some(t=>t.length>2000)){byId('b-status').textContent='請輸入 1 至 30 筆，每行一筆，每筆最多 2,000 字元。';return}
+            isAnalyzing=true;
+            const controls=[...document.querySelectorAll('#batch-panel button,#batch-panel textarea,#predict-btn,#text-input,.example-card,[onclick="clearResult()"]')], prior=controls.map(c=>c.disabled);
+            controls.forEach(c=>c.disabled=true);renderBatch([]);
+            byId('b-progress').max=texts.length;byId('b-progress').value=0;
+            byId('b-status').textContent='正在準備模型，首次下載可能較久。';
+            try{const rows=await runBatch(texts,batchClassify,(n,total)=>{byId('b-progress').value=n;byId('b-status').textContent='已處理 '+n+' / '+total+' 筆'});renderBatch(rows);const s=summarize(rows);byId('b-status').textContent='處理完成：成功 '+s.valid+' 筆，失敗 '+s.failed+' 筆。請搭配人工判讀。'}
+            catch(e){byId('b-status').textContent='處理中斷：'+e.message}
+            finally{isAnalyzing=false;controls.forEach((c,i)=>c.disabled=prior[i]);clearResult()}
+        }
+        byId('b-run').addEventListener('click',analyzeBatch);
+        byId('b-example').addEventListener('click',()=>{byId('b-input').value=['館員親切協助，很快找到所需資料。','自習區太吵，空調又冷。','The library databases are easy to access and useful.','The study area is noisy and the Wi-Fi is unreliable.'].join('\n');byId('b-input').focus()});
+        byId('b-clear').addEventListener('click',()=>{if(isAnalyzing)return;byId('b-input').value='';renderBatch([]);byId('b-progress').value=0;byId('b-status').textContent='請輸入意見或載入範例。'});
+        renderBatch([]);
+
         // 綁定全域函式供 HTML 按鈕呼叫
         window.predictSentiment = predictSentiment;
         window.clearResult = clearResult;
         window.useExample = function(text, button) {
+            if (isAnalyzing) return;
             const input = document.getElementById('text-input');
             input.value = text;
 
@@ -1059,6 +1100,26 @@
                 transition-duration: 0.01ms !important;
             }
         }
+
+        :root{--b-pos:#2E92A2;--b-neg:#D85A44}
+        .mode-nav{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px;padding:12px 0;border-bottom:1px solid var(--line)}
+        .mode-nav a{padding:8px 16px;background:var(--surface);border:1px solid var(--line);border-radius:8px;color:var(--forest);font-weight:700;text-decoration:none}
+        .mode-nav a:last-child{background:var(--forest);color:white}
+        .batch-panel{margin-top:32px;padding:clamp(18px,3vw,36px);background:var(--surface);border:1px solid var(--line);border-top:5px solid var(--forest);border-radius:12px;scroll-margin-top:20px}
+        .b-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:24px}
+        .b-heading h2{font-size:clamp(1.5rem,3vw,2.15rem);line-height:1.3;color:var(--forest);margin:4px 0 8px}.b-heading p{margin:0;color:var(--muted)}.b-heading>span{background:var(--sage-pale);color:var(--forest);font-size:.8rem;padding:5px 10px;white-space:nowrap}
+        .b-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-bottom:24px}
+        .batch-panel h3{font-size:1.14rem;color:var(--forest);margin:0 0 12px}.batch-panel label{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px}
+        #b-input{width:100%;resize:vertical;min-height:160px;padding:12px;border:1px solid var(--line);border-radius:9px;background:white;color:var(--ink)}
+        .b-muted{font-size:.84rem;color:#52665b;margin:8px 0 12px}#b-progress{width:100%;height:12px;accent-color:var(--forest-soft);margin-top:16px}#b-status{font-size:.88rem;color:var(--forest);min-height:2em}
+        .b-summary{border-left:1px solid var(--line);padding-left:24px;min-width:0}.b-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;border-bottom:1px solid var(--line);padding:12px 0;font-size:.77rem;color:#52665b}.b-metrics strong{display:block;font-size:clamp(1.3rem,3vw,1.9rem);font-variant-numeric:tabular-nums;color:var(--forest)}
+        .b-metrics .b-label-positive,.b-label-positive{color:#196572;font-weight:700}.b-metrics .b-label-negative,.b-label-negative{color:#a33726;font-weight:700}.b-label-error{color:#6b5b40;font-weight:700}
+        .b-chart{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:20px 0}#b-donut{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--line)}#b-donut>div{width:112px;height:112px;border-radius:50%;background:var(--surface);display:flex;flex-direction:column;justify-content:center;align-items:center}#b-ratio{font-size:1.65rem;color:var(--forest);line-height:1.3}
+        .b-legend{flex:1;min-width:145px}.b-legend p{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:.9rem}.b-legend strong{margin-left:auto;white-space:nowrap}.b-legend i{width:12px;height:12px;background:var(--b-pos);flex:none}.b-legend p:last-child i{background:var(--b-neg)}
+        #b-table-wrap{overflow:auto;max-width:100%}.b-table{width:100%;min-width:650px;border-collapse:collapse;font-size:.88rem}.b-table th,.b-table td{padding:12px 9px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.b-table th{background:var(--sage-pale);white-space:nowrap}.b-table td:nth-child(2){min-width:220px;max-width:400px}.b-table td:last-child{max-width:220px}
+        .b-sources{margin-top:24px;border-top:1px solid var(--line);padding-top:16px;font-size:.85rem}.b-sources summary{cursor:pointer;font-weight:700;color:var(--forest)}.b-sources a{color:var(--forest-soft)}.mode-nav a:focus-visible,.b-sources a:focus-visible,#b-table-wrap:focus-visible{outline:3px solid var(--sage);outline-offset:3px}
+        @media(max-width:800px){.b-grid{grid-template-columns:1fr}.b-summary{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:20px}}@media(max-width:480px){.b-heading{flex-direction:column}.b-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.b-chart{justify-content:center}.b-legend{min-width:100%}}
+
     </style>
 </head>
 <body>
@@ -1122,7 +1183,7 @@
                     大學圖書館・讀者意見洞察
                 </span>
                 <h1>
-                    Library Voice
+                    Library Voice 2.0
                     <span>圖書館 AI 讀者心聲分析室</span>
                 </h1>
                 <p class="hero-lead">
@@ -1188,7 +1249,8 @@
             </svg>
         </header>
 
-        <main class="workspace">
+        <nav class="mode-nav" aria-label="分析模式"><a href="#single-panel">單筆情感分析</a><a href="#batch-panel">多筆分析與統計</a></nav>
+        <main class="workspace" id="single-panel">
             <div class="workspace-main">
                 <section class="card" aria-labelledby="model-title">
                     <div class="card-header">
@@ -1367,6 +1429,15 @@
                 </section>
             </aside>
         </main>
+
+
+        <section id="batch-panel" class="batch-panel" aria-labelledby="batch-title">
+          <header class="b-heading"><div><p class="b-muted">讀者回饋分析工作台</p><h2 id="batch-title">多筆意見與情感分布</h2><p>將個別讀者心聲整理成可供館員檢視的統計摘要。</p></div><span>2.0 新功能</span></header>
+          <div class="b-grid"><div><h3>輸入多筆讀者意見</h3><label for="b-input">每行一筆，最多 30 筆</label><textarea id="b-input" rows="7" placeholder="館員服務很親切。&#10;電子資源連線不穩定。"></textarea><p class="b-muted">支援中英文混合批次。請勿輸入可識別讀者身分的資訊。</p><div class="action-row"><button class="btn btn-primary" type="button" id="b-run">開始多筆 AI 分析</button><button class="btn btn-secondary" type="button" id="b-example">載入四筆測試範例</button><button class="btn btn-secondary" type="button" id="b-clear">清空</button></div><progress id="b-progress" max="1" value="0" aria-label="批次分析進度"></progress><p id="b-status" role="status">請輸入意見或載入範例。</p></div>
+          <div class="b-summary"><h3>分析結果總覽</h3><div class="b-metrics"><div>處理總數<strong id="b-total">0</strong></div><div>成功分析<strong id="b-valid">0</strong></div><div>正面<strong id="b-pos" class="b-label-positive">0</strong></div><div>負面<strong id="b-neg" class="b-label-negative">0</strong></div><div>失敗<strong id="b-fail">0</strong></div></div><div class="b-chart"><div id="b-donut" role="img" aria-label="尚無資料"><div><strong id="b-ratio">—</strong><small>正面比例</small></div></div><div class="b-legend"><p><i></i>正面 <strong id="b-pos-label">0 筆</strong></p><p><i></i>負面 <strong id="b-neg-label">0 筆</strong></p></div></div><p class="b-muted">比例以成功分類筆數為分母，排除失敗。不是滿意度調查；模型不支援中立情感。</p><p class="b-muted" id="b-date"></p></div></div>
+          <h3>逐筆分析明細</h3><p id="b-empty" class="b-muted">尚無資料，請先開始分析。</p><div id="b-table-wrap" role="region" aria-label="逐筆分析明細，可水平捲動" tabindex="0" hidden><table class="b-table"><thead><tr><th scope="col">序號</th><th scope="col">讀者意見</th><th scope="col">語言</th><th scope="col">分類</th><th scope="col">信心分數</th><th scope="col">備註</th></tr></thead><tbody id="b-body"></tbody></table></div>
+          <details class="b-sources"><summary>Skill 來源與整合作法</summary><p>參考 <a href="https://github.com/atlassian-labs/data-visualization-skill" target="_blank" rel="noopener noreferrer">Atlassian Labs Data Visualization</a> 的一致語意色彩、比例圖及標籤，採原生 CSS 繪圖；參考 <a href="https://github.com/anthropics/skills/tree/main/skills/frontend-design" target="_blank" rel="noopener noreferrer">Anthropic Frontend Design</a> 的領域導向設計、資訊層次、響應式排版及操作回饋。新增功能為獨立實作，未直接移植 Python Plotly 程式。</p></details>
+        </section>
 
         <footer class="site-footer">
             <p>Original Space Author & MIT License (建議同步保留完整 LICENSE 檔案於 Space 專案根目錄中)</p>
