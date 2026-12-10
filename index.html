@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Library Voice 2.0｜圖書館 AI 讀者心聲分析室</title>
+    <title>Library Voice 2.0 Pro｜圖書館 AI 讀者心聲與服務洞察平台</title>
 
     <!-- 引入 Transformers.js 用於瀏覽器端本地模型推論 -->
     <script type="module">
@@ -294,6 +294,7 @@
         byId('b-clear').addEventListener('click',()=>{if(isAnalyzing)return;byId('b-input').value='';renderBatch([]);byId('b-progress').value=0;byId('b-status').textContent='請輸入意見或載入範例。'});
         renderBatch([]);
 
+        window.libraryVoiceModel = {classify: batchClassify, busy: () => isAnalyzing};
         // 綁定全域函式供 HTML 按鈕呼叫
         window.predictSentiment = predictSentiment;
         window.clearResult = clearResult;
@@ -1120,6 +1121,8 @@
         .b-sources{margin-top:24px;border-top:1px solid var(--line);padding-top:16px;font-size:.85rem}.b-sources summary{cursor:pointer;font-weight:700;color:var(--forest)}.b-sources a{color:var(--forest-soft)}.mode-nav a:focus-visible,.b-sources a:focus-visible,#b-table-wrap:focus-visible{outline:3px solid var(--sage);outline-offset:3px}
         @media(max-width:800px){.b-grid{grid-template-columns:1fr}.b-summary{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:20px}}@media(max-width:480px){.b-heading{flex-direction:column}.b-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.b-chart{justify-content:center}.b-legend{min-width:100%}}
 
+    :root{--cream:#f3f6f7;--cream-deep:#e4eaee;--surface:#fff;--forest:#254c52;--forest-deep:#203d51;--forest-soft:#34516c;--sage:#538c84;--sage-light:#c9dedc;--sage-pale:#eaf2f3;--ink:#203644;--muted:#536976;--line:#d5e0e6}
+    .site-shell{max-width:1320px}.hero{background:linear-gradient(125deg,#eaf3f2,#e8edf5);border-radius:14px}.hero-art{filter:hue-rotate(27deg)}.mode-nav{position:sticky;top:0;z-index:5;background:var(--cream);padding:10px 0;display:flex;gap:12px}.mode-nav button{flex:1}.voice-box{padding:16px;background:#eaf4f3;border-left:4px solid #538c84;margin-bottom:18px}.voice-box select,.pro-filters select,.pro-filters input{padding:9px;border:1px solid var(--line);border-radius:5px;font:inherit;background:white;color:var(--ink)}.voice-box .action-row{margin-top:10px}.reader-feedback{border-top:1px solid var(--line);padding-top:12px}.pro-tools{padding:18px;background:#eff3f7;border-radius:10px}.pro-tools textarea{width:100%;display:block;padding:12px;border:1px solid var(--line);font:inherit}.pro-tools progress{width:100%;accent-color:#34516c}.pro-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:20px 0}.pro-kpis>div{border-top:3px solid #538c84;padding:12px;background:#f0f4f6}.pro-kpis strong{display:block;font-size:1.8rem;color:#243f56}.pro-two{display:grid;grid-template-columns:1.2fr 1fr;gap:24px;margin:24px 0}.pro-bar{display:flex;height:13px;background:#e8edf0;overflow:hidden;border-radius:3px;margin:4px 0 10px}.pro-filters{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.pro-filters label{display:flex;flex-direction:column;font-size:.85rem}.pro-table-wrap{overflow:auto}.pro-table-wrap textarea{min-width:150px;max-width:210px;font:inherit}.pro-table-wrap select{font:inherit;max-width:130px}.pro-table-wrap td{min-width:110px}.pro-table-wrap td:first-child{min-width:230px}#pro-advice p,#pro-keywords p{font-size:.9rem}#pro-panel h3{color:#243f56}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #a88042;outline-offset:2px}@media(max-width:800px){.pro-two{grid-template-columns:1fr}.mode-nav{position:static}.mode-nav button{font-size:.85rem}}
     </style>
 </head>
 <body>
@@ -1180,11 +1183,11 @@
             <div class="hero-copy">
                 <span class="eyebrow">
                     <svg class="icon"><use href="#i-sparkle"></use></svg>
-                    大學圖書館・讀者意見洞察
+                    大學圖書館｜讀者服務與服務改善
                 </span>
                 <h1>
                     Library Voice 2.0
-                    <span>圖書館 AI 讀者心聲分析室</span>
+                    <span>圖書館 AI 讀者心聲與服務洞察平台</span>
                 </h1>
                 <p class="hero-lead">
                     以瀏覽器端 AI 協助館員快速辨識讀者回饋的情感傾向，讓每一則意見都能成為優化讀者服務的線索。
@@ -1249,7 +1252,7 @@
             </svg>
         </header>
 
-        <nav class="mode-nav" aria-label="分析模式"><a href="#single-panel">單筆情感分析</a><a href="#batch-panel">多筆分析與統計</a></nav>
+        <nav class="mode-nav" aria-label="服務入口"><button type="button" class="btn btn-primary" id="reader-tab" aria-pressed="true">讀者｜分享我的意見</button><button type="button" class="btn btn-secondary" id="staff-tab" aria-pressed="false">館員｜服務洞察工作台</button></nav>
         <main class="workspace" id="single-panel">
             <div class="workspace-main">
                 <section class="card" aria-labelledby="model-title">
@@ -1340,7 +1343,8 @@
                         </button>
                     </div>
 
-                    <p class="section-label">自訂讀者意見</p>
+                    <p class="section-label">分享您的使用經驗</p>
+                    <div class="voice-box"><label for="voice-lang">語音辨識語言 / Speech language</label><select id="voice-lang"><option value="zh-TW">中文（臺灣）</option><option value="en-US">English (US)</option></select><div class="action-row"><button type="button" class="btn btn-primary" id="voice-start">開始語音輸入</button><button type="button" class="btn btn-secondary" id="voice-stop" disabled>停止辨識</button></div><p id="voice-status" role="status">也可以直接在下方打字。</p><p class="field-hint">語音辨識可能由瀏覽器供應商的遠端服務處理。請勿說出姓名、學號或機密資訊；僅在您按下開始並同意麥克風權限後啟動。</p></div>
                     <label class="field-label" for="text-input">讀者意見文字</label>
                     <textarea id="text-input" placeholder="請輸入英文或繁體中文意見，例如：館員親切協助，很快找到所需資料。"></textarea>
                     <p class="field-hint">小提醒：可輸入英文或繁體中文，系統會自動判斷語言；中文直接分析原文，不經翻譯。</p>
@@ -1407,7 +1411,7 @@
                                 aria-valuenow="0">
                                 <div id="confidence-fill" class="progress-fill"></div>
                             </div>
-                            <p class="result-footnote">分數代表模型對此分類的信心，非服務滿意度的絕對值。</p>
+                            <p class="result-footnote">分數代表模型對此分類的信心，非服務滿意度的絕對值。</p><p id="reader-feedback" class="reader-feedback"></p>
                         </article>
                     </div>
                 </section>
@@ -1431,7 +1435,7 @@
         </main>
 
 
-        <section id="batch-panel" class="batch-panel" aria-labelledby="batch-title">
+        <section id="batch-panel" class="batch-panel" aria-labelledby="batch-title" hidden>
           <header class="b-heading"><div><p class="b-muted">讀者回饋分析工作台</p><h2 id="batch-title">多筆意見與情感分布</h2><p>將個別讀者心聲整理成可供館員檢視的統計摘要。</p></div><span>2.0 新功能</span></header>
           <div class="b-grid"><div><h3>輸入多筆讀者意見</h3><label for="b-input">每行一筆，最多 30 筆</label><textarea id="b-input" rows="7" placeholder="館員服務很親切。&#10;電子資源連線不穩定。"></textarea><p class="b-muted">支援中英文混合批次。請勿輸入可識別讀者身分的資訊。</p><div class="action-row"><button class="btn btn-primary" type="button" id="b-run">開始多筆 AI 分析</button><button class="btn btn-secondary" type="button" id="b-example">載入四筆測試範例</button><button class="btn btn-secondary" type="button" id="b-clear">清空</button></div><progress id="b-progress" max="1" value="0" aria-label="批次分析進度"></progress><p id="b-status" role="status">請輸入意見或載入範例。</p></div>
           <div class="b-summary"><h3>分析結果總覽</h3><div class="b-metrics"><div>處理總數<strong id="b-total">0</strong></div><div>成功分析<strong id="b-valid">0</strong></div><div>正面<strong id="b-pos" class="b-label-positive">0</strong></div><div>負面<strong id="b-neg" class="b-label-negative">0</strong></div><div>失敗<strong id="b-fail">0</strong></div></div><div class="b-chart"><div id="b-donut" role="img" aria-label="尚無資料"><div><strong id="b-ratio">—</strong><small>正面比例</small></div></div><div class="b-legend"><p><i></i>正面 <strong id="b-pos-label">0 筆</strong></p><p><i></i>負面 <strong id="b-neg-label">0 筆</strong></p></div></div><p class="b-muted">比例以成功分類筆數為分母，排除失敗。不是滿意度調查；模型不支援中立情感。</p><p class="b-muted" id="b-date"></p></div></div>
@@ -1439,9 +1443,13 @@
           <details class="b-sources"><summary>Skill 來源與整合作法</summary><p>參考 <a href="https://github.com/atlassian-labs/data-visualization-skill" target="_blank" rel="noopener noreferrer">Atlassian Labs Data Visualization</a> 的一致語意色彩、比例圖及標籤，採原生 CSS 繪圖；參考 <a href="https://github.com/anthropics/skills/tree/main/skills/frontend-design" target="_blank" rel="noopener noreferrer">Anthropic Frontend Design</a> 的領域導向設計、資訊層次、響應式排版及操作回饋。新增功能為獨立實作，未直接移植 Python Plotly 程式。</p></details>
         </section>
 
+        <section id="pro-panel" hidden aria-labelledby="pro-title" class="batch-panel"><header class="b-heading"><div><p class="b-muted">大學圖書館｜專業分析</p><h2 id="pro-title">服務品質與讀者回饋</h2><p>匯入去識別化意見，進行情感分析、服務分類及人工複核。</p></div></header>
+<div class="pro-tools"><label>匯入 CSV 或 Excel（.xlsx）<input id="pro-file" type="file" accept=".csv,.xlsx"></label><p>欄位：意見／text（必要），日期／date、身分／identity、來源／source（選填）。Excel 讀取第一張工作表。資料不會自動由讀者端傳入。</p><label for="pro-input">或貼上文字，每行一筆</label><textarea id="pro-input" rows="5" placeholder="每行一則去識別化意見"></textarea><div class="action-row"><button id="pro-run" class="btn btn-primary">開始專業分析</button><button id="pro-demo" class="btn btn-secondary">載入測試資料</button><button id="pro-clear" class="btn btn-secondary">清除資料</button></div><progress id="pro-progress" value="0" max="1" aria-label="分析進度"></progress><p id="pro-status" role="status"></p></div>
+<div id="pro-kpis" class="pro-kpis"></div><div class="pro-two"><section><h3>服務類別 × 情感分布</h3><p class="b-muted">多標籤計數，同一筆可能出現在多類。比例不是滿意度。</p><div id="pro-chart"></div></section><section><h3>常見服務詞彙</h3><div id="pro-keywords"></div><h3>服務改善檢視</h3><div id="pro-advice"></div></section></div><h3>分析摘要</h3><p id="pro-summary"></p><h3>篩選及人工複核</h3><div id="pro-filters" class="pro-filters"></div><p class="b-muted">AI 原始結果保留；人工判讀另存，可選中立或混合。低於 80% 為可調整前的示範複核門檻，不代表模型準確率。</p><div class="action-row"><button id="pro-csv" class="btn btn-secondary">匯出 CSV</button><button id="pro-xlsx" class="btn btn-secondary">匯出 Excel</button></div><div class="pro-table-wrap"><table class="b-table"><thead><tr><th>意見</th><th>日期／身分／來源</th><th>AI 分類與信心</th><th>服務標籤（可修改）</th><th>人工判讀</th></tr></thead><tbody id="pro-body"></tbody></table></div><p class="b-muted">匯出為目前篩選結果；資料僅存在本頁記憶體，重新整理會清除。</p></section>
         <footer class="site-footer">
             <p>Original Space Author & MIT License (建議同步保留完整 LICENSE 檔案於 Space 專案根目錄中)</p>
         </footer>
     </div>
+<script type="module" src="./professional.js"></script>
 </body>
 </html>
