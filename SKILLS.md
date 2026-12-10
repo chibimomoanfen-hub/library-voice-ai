@@ -25,3 +25,6 @@ Nine pure logic checks passed (taxonomy, multiple labels, quoted CSV, missing da
 
 ## Simplified librarian workspace
 - Three tabs: opinion management, analytics, and reports. The existing reader, speech, model, local inbox and storage key remain unchanged. Single/all analysis scope is displayed explicitly; selected labels are shown by default, with draft editing and confirm/cancel review, and advanced filters are collapsed. Existing charts and CSV/XLSX retained. No new dependencies or authentication.
+
+## Final analysis quality refinement
+- Original binary model labels and confidence retained; separate four-way domain-rule suggestions with reasons and disagreement flags. Suggestions never overwrite statistics without human confirmation. Expanded bilingual intent vocabulary. Quick sentiment review preserves other labels; reset restores automatic snapshots for new results (legacy records use current rules). CSV/XLSX includes original, suggested, reviewed and effective sentiment. Ten synthetic cases plus targeted edge checks validate rule behavior, not model accuracy or independent generalization.
